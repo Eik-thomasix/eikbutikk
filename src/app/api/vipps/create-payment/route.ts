@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { createVippsPaymentOrder } from '@/lib/vipps';
 
@@ -215,9 +216,85 @@ async function getBoardColumnMapping(apiKey: string, boardId: string) {
   };
 }
 
+async function findExistingOrder(
+  apiKey: string,
+  boardId: string,
+  reference: string,
+  orderNumberColumnId: string,
+  vippsOrderIdColumnId: string
+): Promise<boolean> {
+  const query = `
+    query FindExistingOrder($boardIds: [ID!]!, $cursor: String) {
+      boards(ids: $boardIds) {
+        items_page(limit: 100, cursor: $cursor) {
+          cursor
+          items {
+            name
+            column_values(ids: [
+              "${orderNumberColumnId}",
+              "${vippsOrderIdColumnId}"
+            ]) {
+              id
+              text
+            }
+          }
+        }
+      }
+    }
+  `;
+
+  let cursor: string | null = null;
+
+  do {
+    const data = await mondayRequest(apiKey, query, {
+      boardIds: [boardId],
+      cursor,
+    });
+    const page = data?.data?.boards?.[0]?.items_page;
+    const items: Array<{
+      name?: string;
+      column_values?: Array<{ id: string; text?: string | null }>;
+    }> = page?.items || [];
+
+    const exists = items.some((item) => {
+      const orderNumber = item.column_values
+        ?.find((column) => column.id === orderNumberColumnId)
+        ?.text?.trim();
+      const vippsOrderId = item.column_values
+        ?.find((column) => column.id === vippsOrderIdColumnId)
+        ?.text?.trim();
+
+      return (
+        orderNumber === reference ||
+        vippsOrderId === reference ||
+        String(item.name || '').includes(reference)
+      );
+    });
+
+    if (exists) return true;
+    cursor = page?.cursor || null;
+  } while (cursor);
+
+  return false;
+}
+
+function createStableOrderId(
+  checkoutAttemptId: string,
+  productId: string
+): string {
+  const digest = createHash('sha256')
+    .update(`tilbudsboden:${checkoutAttemptId}:${productId}`, 'utf8')
+    .digest('hex')
+    .slice(0, 10)
+    .toUpperCase();
+
+  return `EIK-${digest}`;
+}
+
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
+    const checkoutAttemptId = cleanText(body?.checkoutAttemptId, 64);
     const productId = cleanText(body?.product?.id, 32);
     const customerInput = (body?.customer || {}) as CustomerInput;
     const requestedDeliveryMethod = cleanText(
@@ -233,6 +310,20 @@ export async function POST(request: NextRequest) {
       postalCode: cleanText(customerInput.postalCode, 10).replace(/\D/g, ''),
       city: cleanText(customerInput.city, 100),
     };
+
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        checkoutAttemptId
+      )
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: 'Betalingsforsøket mangler en gyldig identifikator.',
+        },
+        { status: 400 }
+      );
+    }
 
     if (!productId || !customer.name || !customer.email || !customer.phone) {
       return NextResponse.json(
@@ -293,8 +384,7 @@ export async function POST(request: NextRequest) {
         : calculateShippingPrice(product.weight);
     const totalPrice = product.salePrice + shippingPrice;
 
-    const randomCode = crypto.randomUUID().replace(/-/g, '').slice(0, 10).toUpperCase();
-    const orderId = `EIK-${randomCode}`;
+    const orderId = createStableOrderId(checkoutAttemptId, product.id);
 
     const storedOrderData = {
       orderId,
@@ -359,11 +449,25 @@ export async function POST(request: NextRequest) {
       }
     `;
 
-    await mondayRequest(mondayApiKey, mutation, {
-      boardId: orderBoardId,
-      itemName: `Ordre ${orderId} - ${customer.name}`,
-      columnValues: JSON.stringify(columnValues),
-    });
+    const orderAlreadyExists = await findExistingOrder(
+      mondayApiKey,
+      orderBoardId,
+      orderId,
+      columns.orderNumber,
+      columns.vippsOrderId
+    );
+
+    if (!orderAlreadyExists) {
+      await mondayRequest(mondayApiKey, mutation, {
+        boardId: orderBoardId,
+        itemName: `Ordre ${orderId} - ${customer.name}`,
+        columnValues: JSON.stringify(columnValues),
+      });
+    } else {
+      console.log(
+        `Gjenbruker eksisterende ordre ${orderId} for samme betalingsforsøk.`
+      );
+    }
 
     const returnUrl = `${getInternalBaseUrl(request)}/api/vipps/verify-payment?reference=${orderId}`;
     const vippsPayment = await createVippsPaymentOrder({

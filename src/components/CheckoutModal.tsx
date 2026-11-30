@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, MapPin, Package } from 'lucide-react';
 
 interface Product {
@@ -87,6 +87,8 @@ export default function CheckoutModal({
       : ''
   );
   const [loading, setLoading] = useState(false);
+  const paymentRequestStarted = useRef(false);
+  const checkoutAttemptId = useRef('');
   const [errorMessage, setErrorMessage] = useState('');
 
   const totalPrice = useMemo(
@@ -230,6 +232,12 @@ export default function CheckoutModal({
       return;
     }
 
+    if (paymentRequestStarted.current) return;
+    paymentRequestStarted.current = true;
+    if (!checkoutAttemptId.current) {
+      checkoutAttemptId.current = crypto.randomUUID();
+    }
+
     const normalizedPostalCode = postalCode.replace(/\D/g, '').slice(0, 4);
     setLoading(true);
 
@@ -238,6 +246,7 @@ export default function CheckoutModal({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          checkoutAttemptId: checkoutAttemptId.current,
           product: {
             ...product,
             shippingPrice,
@@ -278,6 +287,7 @@ export default function CheckoutModal({
 
       window.location.href = data.url;
     } catch (error) {
+      paymentRequestStarted.current = false;
       console.error('Feil ved opprettelse av betaling:', error);
       setErrorMessage(
         error instanceof Error
