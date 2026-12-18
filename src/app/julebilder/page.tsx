@@ -17,26 +17,28 @@ export default function JulebilderSkjerm() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchSlides = async () => {
-    try {
-      const res = await fetch('/api/julebilder', { cache: 'no-store' });
-      if (!res.ok) {
-        setError(`API svarte med status ${res.status}`);
-        return;
-      }
-      const data = await res.json();
-      if (data.slides && Array.isArray(data.slides)) {
-        setSlides(data.slides);
-        setError(null);
-      } else {
-        setError('Ingen slides-liste funnet i svaret');
-      }
-    } catch (e) {
-      console.error('Kunne ikke laste bilder:', e);
-      setError('Kunne ikke kontakte /api/julebilder');
-    } finally {
-      setLoading(false);
-    }
+  const fetchSlides = () => {
+    fetch('/api/julebilder?t=' + Date.now())
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error('HTTP-feil: ' + res.status);
+        }
+        return res.json();
+      })
+      .then((data) => {
+        if (data && Array.isArray(data.slides)) {
+          setSlides(data.slides);
+          setError(null);
+        } else {
+          setError('Ugyldig svar fra API');
+        }
+      })
+      .catch((err) => {
+        setError(String(err));
+      })
+      .finally(() => {
+        setLoading(false);
+      });
   };
 
   // Hent bilder ved oppstart, og se etter nye godkjente bilder hvert 20. minutt
@@ -142,7 +144,6 @@ export default function JulebilderSkjerm() {
         fontFamily: 'sans-serif',
       }}
     >
-      {/* Selve bildet – uten tung blur-bakgrunn som kan krasje eldre WebView */}
       <div
         style={{
           position: 'relative',
@@ -168,7 +169,6 @@ export default function JulebilderSkjerm() {
         />
       </div>
 
-      {/* Enkel mørk overgang nederst slik at teksten alltid er lesbar */}
       <div
         style={{
           position: 'absolute',
@@ -182,7 +182,6 @@ export default function JulebilderSkjerm() {
         }}
       />
 
-      {/* Tittel og kreditering nederst til venstre */}
       <div
         style={{
           position: 'absolute',
@@ -192,40 +191,22 @@ export default function JulebilderSkjerm() {
           color: '#ffffff',
         }}
       >
-        <h2
-          style={{
-            fontSize: '44px',
-            fontWeight: 600,
-            margin: '0 0 8px 0',
-          }}
-        >
+        <h2 style={{ fontSize: '44px', fontWeight: 600, margin: '0 0 8px 0' }}>
           {current.tittel}
         </h2>
 
         {harEkstraTekst && (
-          <p
-            style={{
-              fontSize: '24px',
-              color: '#e2e8f0',
-              margin: '0 0 10px 0',
-            }}
-          >
+          <p style={{ fontSize: '24px', color: '#e2e8f0', margin: '0 0 10px 0' }}>
             {current.bildetekst}
           </p>
         )}
 
-        <div
-          style={{
-            fontSize: '20px',
-            color: '#cbd5e1',
-          }}
-        >
+        <div style={{ fontSize: '20px', color: '#cbd5e1' }}>
           <span>Foto: {current.navn}</span>
           {current.sted && <span> • {current.sted}</span>}
         </div>
       </div>
 
-      {/* Diskret teller nede til høyre */}
       <div
         style={{
           position: 'absolute',
