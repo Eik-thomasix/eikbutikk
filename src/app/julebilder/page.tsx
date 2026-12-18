@@ -1,233 +1,96 @@
-'use client';
+import Karusell, { Slide } from './Karusell';
 
-import { useEffect, useState } from 'react';
+export const revalidate = 900; // Henter ferske bilder maks hvert 15. minutt
 
-interface Slide {
-  id: string;
-  tittel: string;
-  navn: string;
-  sted: string;
-  bildetekst: string;
-  imageUrl: string;
+async function getSlides(): Promise<Slide[]> {
+  const token = process.env.MONDAY_API_KEY;
+  const boardId = process.env.MONDAY_JULEBILDER_BOARD_ID || '18444752261';
+
+  if (!token) return [];
+
+  const query = `
+    query ($boardId: [ID!]) {
+      boards(ids: $boardId) {
+        items_page(limit: 100) {
+          items {
+            id
+            name
+            assets {
+              public_url
+              name
+            }
+            column_values {
+              id
+              text
+              column {
+                title
+              }
+            }
+          }
+        }
+      }
+    }
+  `;
+
+  try {
+    const res = await fetch('https://api.monday.com/v2', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: token,
+        'API-Version': '2024-10',
+      },
+      body: JSON.stringify({
+        query,
+        variables: { boardId: [boardId] },
+      }),
+      next: { revalidate: 900 },
+    });
+
+    const json = await res.json();
+    const items = json?.data?.boards?.[0]?.items_page?.items || [];
+
+    return items
+      .filter((item: any) => {
+        const statusCol = item.column_values.find(
+          (c: any) => c.column?.title?.toLowerCase().includes('status')
+        );
+        const hasImage =
+          item.assets && item.assets.some((asset: any) => asset.public_url);
+        return (
+          hasImage &&
+          (statusCol?.text === 'Godkjent' ||
+            statusCol?.text === 'Lagt inn på skjerm')
+        );
+      })
+      .flatMap((item: any) => {
+        const getByTitle = (keyword: string) =>
+          item.column_values.find((c: any) =>
+            c.column?.title?.toLowerCase().includes(keyword.toLowerCase())
+          )?.text || '';
+
+        const navn = getByTitle('navn');
+        const sted = getByTitle('sted');
+        const merknad = getByTitle('merknad') || getByTitle('bildetekst');
+
+        return item.assets
+          .filter((asset: any) => asset.public_url)
+          .map((asset: any, idx: number) => ({
+            id: `${item.id}-${idx}`,
+            tittel: item.name,
+            navn: navn || 'Innsender',
+            sted,
+            bildetekst: merknad || item.name,
+            imageUrl: asset.public_url,
+          }));
+      });
+  } catch (err) {
+    console.error('Feil mot monday API:', err);
+    return [];
+  }
 }
 
-export default function JulebilderSkjerm() {
-  const [slides, setSlides] = useState<Slide[]>([]);
-  const [index, setIndex] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const fetchSlides = () => {
-    fetch('/api/julebilder?t=' + Date.now())
-      .then((res) => {
-        if (!res.ok) {
-          throw new Error('HTTP-feil: ' + res.status);
-        }
-        return res.json();
-      })
-      .then((data) => {
-        if (data && Array.isArray(data.slides)) {
-          setSlides(data.slides);
-          setError(null);
-        } else {
-          setError('Ugyldig svar fra API');
-        }
-      })
-      .catch((err) => {
-        setError(String(err));
-      })
-      .finally(() => {
-        setLoading(false);
-      });
-  };
-
-  // Hent bilder ved oppstart, og se etter nye godkjente bilder hvert 20. minutt
-  useEffect(() => {
-    fetchSlides();
-    const refreshInterval = setInterval(fetchSlides, 1200000);
-    return () => clearInterval(refreshInterval);
-  }, []);
-
-  // Bytt bilde hvert 19. sekund
-  useEffect(() => {
-    if (slides.length <= 1) return;
-    const slideInterval = setInterval(() => {
-      setIndex((prev) => (prev + 1) % slides.length);
-    }, 19000);
-    return () => clearInterval(slideInterval);
-  }, [slides.length]);
-
-  if (loading) {
-    return (
-      <div
-        style={{
-          height: '100vh',
-          width: '100vw',
-          backgroundColor: '#0f172a',
-          color: '#ffffff',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontSize: '28px',
-          fontFamily: 'sans-serif',
-        }}
-      >
-        Laster julebilder fra Eiksenteret Sortland...
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div
-        style={{
-          height: '100vh',
-          width: '100vw',
-          backgroundColor: '#0f172a',
-          color: '#ffffff',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontSize: '24px',
-          fontFamily: 'sans-serif',
-          padding: '32px',
-          textAlign: 'center',
-        }}
-      >
-        <p style={{ marginBottom: '12px' }}>Kunne ikke laste julebilder</p>
-        <p style={{ color: '#94a3b8', fontSize: '18px' }}>{error}</p>
-      </div>
-    );
-  }
-
-  if (slides.length === 0) {
-    return (
-      <div
-        style={{
-          height: '100vh',
-          width: '100vw',
-          backgroundColor: '#0f172a',
-          color: '#ffffff',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontFamily: 'sans-serif',
-          padding: '32px',
-          textAlign: 'center',
-        }}
-      >
-        <h1 style={{ fontSize: '42px', marginBottom: '16px' }}>
-          Del ditt julebilde med oss!
-        </h1>
-        <p style={{ fontSize: '24px', color: '#cbd5e1' }}>
-          Ingen godkjente bilder ennå – send inn ditt bidrag!
-        </p>
-      </div>
-    );
-  }
-
-  const current = slides[index % slides.length];
-  const harEkstraTekst =
-    current.bildetekst && current.bildetekst.trim() !== current.tittel.trim();
-
-  return (
-    <main
-      style={{
-        position: 'relative',
-        height: '100vh',
-        width: '100vw',
-        backgroundColor: '#020617',
-        overflow: 'hidden',
-        userSelect: 'none',
-        fontFamily: 'sans-serif',
-      }}
-    >
-      <div
-        style={{
-          position: 'relative',
-          height: '100%',
-          width: '100%',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '24px',
-          boxSizing: 'border-box',
-        }}
-      >
-        <img
-          key={current.id}
-          src={current.imageUrl}
-          alt={current.tittel}
-          style={{
-            maxHeight: '100%',
-            maxWidth: '100%',
-            objectFit: 'contain',
-            borderRadius: '12px',
-          }}
-        />
-      </div>
-
-      <div
-        style={{
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          bottom: 0,
-          height: '220px',
-          background:
-            'linear-gradient(to top, rgba(2,6,23,0.92), rgba(2,6,23,0.45), rgba(2,6,23,0))',
-          pointerEvents: 'none',
-        }}
-      />
-
-      <div
-        style={{
-          position: 'absolute',
-          bottom: '40px',
-          left: '40px',
-          maxWidth: '70%',
-          color: '#ffffff',
-        }}
-      >
-        <h2 style={{ fontSize: '44px', fontWeight: 600, margin: '0 0 8px 0' }}>
-          {current.tittel}
-        </h2>
-
-        {harEkstraTekst && (
-          <p style={{ fontSize: '24px', color: '#e2e8f0', margin: '0 0 10px 0' }}>
-            {current.bildetekst}
-          </p>
-        )}
-
-        <div style={{ fontSize: '20px', color: '#cbd5e1' }}>
-          <span>Foto: {current.navn}</span>
-          {current.sted && <span> • {current.sted}</span>}
-        </div>
-      </div>
-
-      <div
-        style={{
-          position: 'absolute',
-          bottom: '40px',
-          right: '40px',
-          backgroundColor: 'rgba(2, 6, 23, 0.78)',
-          border: '1px solid rgba(255, 255, 255, 0.15)',
-          borderRadius: '9999px',
-          padding: '10px 18px',
-          color: '#e2e8f0',
-          fontSize: '18px',
-        }}
-      >
-        <span>Eiksenteret Sortland</span>
-        {slides.length > 1 && (
-          <span>
-            {' '}
-            | {(index % slides.length) + 1} / {slides.length}
-          </span>
-        )}
-      </div>
-    </main>
-  );
+export default async function JulebilderPage() {
+  const slides = await getSlides();
+  return <Karusell slides={slides} />;
 }
