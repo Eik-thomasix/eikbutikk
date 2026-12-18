@@ -30,14 +30,14 @@ export default function JulebilderSkjerm() {
     }
   };
 
-  // Hent bilder ved oppstart, og se etter nye godkjente bilder hvert 2. minutt
+  // Hent bilder ved oppstart, og se etter nye godkjente bilder hvert 20. minutt
   useEffect(() => {
     fetchSlides();
-    const refreshInterval = setInterval(fetchSlides, 120000);
+    const refreshInterval = setInterval(fetchSlides, 1200000); // 20 min = 1 200 000 ms
     return () => clearInterval(refreshInterval);
   }, []);
 
-  // Bytt bilde hvert 10. sekund
+  // Bytt bilde hvert 19. sekund
   useEffect(() => {
     if (slides.length <= 1) return;
     const slideInterval = setInterval(() => {
