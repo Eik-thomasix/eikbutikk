@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 export const revalidate = 60; // Oppdaterer fra monday hvert 60. sekund
 
 export async function GET() {
-  const token = process.env.MONDAY_API_TOKEN; // Bytt til navnet du bruker i tilbudsboden.no
+  const token = process.env.MONDAY_API_KEY; // Bytt til navnet du bruker i tilbudsboden.no
   const boardId = process.env.MONDAY_JULEBILDER_BOARD_ID || '18444752261';
 
   if (!token) {
