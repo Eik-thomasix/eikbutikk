@@ -15,16 +15,25 @@ export default function JulebilderSkjerm() {
   const [slides, setSlides] = useState<Slide[]>([]);
   const [index, setIndex] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchSlides = async () => {
     try {
       const res = await fetch('/api/julebilder', { cache: 'no-store' });
+      if (!res.ok) {
+        setError(`API svarte med status ${res.status}`);
+        return;
+      }
       const data = await res.json();
       if (data.slides && Array.isArray(data.slides)) {
         setSlides(data.slides);
+        setError(null);
+      } else {
+        setError('Ingen slides-liste funnet i svaret');
       }
     } catch (e) {
       console.error('Kunne ikke laste bilder:', e);
+      setError('Kunne ikke kontakte /api/julebilder');
     } finally {
       setLoading(false);
     }
@@ -33,7 +42,7 @@ export default function JulebilderSkjerm() {
   // Hent bilder ved oppstart, og se etter nye godkjente bilder hvert 20. minutt
   useEffect(() => {
     fetchSlides();
-    const refreshInterval = setInterval(fetchSlides, 1200000); // 20 min = 1 200 000 ms
+    const refreshInterval = setInterval(fetchSlides, 1200000);
     return () => clearInterval(refreshInterval);
   }, []);
 
@@ -48,17 +57,69 @@ export default function JulebilderSkjerm() {
 
   if (loading) {
     return (
-      <div className="h-screen w-screen bg-slate-950 flex items-center justify-center text-white text-2xl font-light tracking-wide">
+      <div
+        style={{
+          height: '100vh',
+          width: '100vw',
+          backgroundColor: '#0f172a',
+          color: '#ffffff',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontSize: '28px',
+          fontFamily: 'sans-serif',
+        }}
+      >
         Laster julebilder fra Eiksenteret Sortland...
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div
+        style={{
+          height: '100vh',
+          width: '100vw',
+          backgroundColor: '#0f172a',
+          color: '#ffffff',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontSize: '24px',
+          fontFamily: 'sans-serif',
+          padding: '32px',
+          textAlign: 'center',
+        }}
+      >
+        <p style={{ marginBottom: '12px' }}>Kunne ikke laste julebilder</p>
+        <p style={{ color: '#94a3b8', fontSize: '18px' }}>{error}</p>
       </div>
     );
   }
 
   if (slides.length === 0) {
     return (
-      <div className="h-screen w-screen bg-slate-950 flex flex-col items-center justify-center text-white text-center p-8">
-        <h1 className="text-4xl font-semibold mb-4">❄️ Del ditt julebilde med oss! 🎄</h1>
-        <p className="text-2xl text-slate-300 font-light">
+      <div
+        style={{
+          height: '100vh',
+          width: '100vw',
+          backgroundColor: '#0f172a',
+          color: '#ffffff',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontFamily: 'sans-serif',
+          padding: '32px',
+          textAlign: 'center',
+        }}
+      >
+        <h1 style={{ fontSize: '42px', marginBottom: '16px' }}>
+          Del ditt julebilde med oss!
+        </h1>
+        <p style={{ fontSize: '24px', color: '#cbd5e1' }}>
           Ingen godkjente bilder ennå – send inn ditt bidrag!
         </p>
       </div>
@@ -66,65 +127,124 @@ export default function JulebilderSkjerm() {
   }
 
   const current = slides[index % slides.length];
-  // Vis merknad bare hvis den er fylt ut og ikke er lik tittelen
   const harEkstraTekst =
     current.bildetekst && current.bildetekst.trim() !== current.tittel.trim();
 
   return (
-    <main className="relative h-screen w-screen bg-slate-950 overflow-hidden select-none">
-      {/* Uskarp bakgrunn så stående mobilbilder også fyller hele skjermen pent */}
-      <img
-        src={current.imageUrl}
-        alt=""
-        className="absolute inset-0 h-full w-full object-cover blur-3xl opacity-40 scale-110 transition-all duration-1000"
-      />
-
-      {/* Selve bildet */}
-      <div className="relative z-10 h-full w-full flex items-center justify-center p-6 md:p-10">
+    <main
+      style={{
+        position: 'relative',
+        height: '100vh',
+        width: '100vw',
+        backgroundColor: '#020617',
+        overflow: 'hidden',
+        userSelect: 'none',
+        fontFamily: 'sans-serif',
+      }}
+    >
+      {/* Selve bildet – uten tung blur-bakgrunn som kan krasje eldre WebView */}
+      <div
+        style={{
+          position: 'relative',
+          height: '100%',
+          width: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '24px',
+          boxSizing: 'border-box',
+        }}
+      >
         <img
           key={current.id}
           src={current.imageUrl}
           alt={current.tittel}
-          className="max-h-full max-w-full object-contain rounded-2xl shadow-2xl"
+          style={{
+            maxHeight: '100%',
+            maxWidth: '100%',
+            objectFit: 'contain',
+            borderRadius: '12px',
+          }}
         />
       </div>
 
-      {/* Myk mørk overgang nederst slik at teksten alltid er krystallklar */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-64 bg-gradient-to-t from-slate-950/90 via-slate-950/45 to-transparent z-10" />
+      {/* Enkel mørk overgang nederst slik at teksten alltid er lesbar */}
+      <div
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: '220px',
+          background:
+            'linear-gradient(to top, rgba(2,6,23,0.92), rgba(2,6,23,0.45), rgba(2,6,23,0))',
+          pointerEvents: 'none',
+        }}
+      />
 
-      {/* Navn på bildet + diskret kreditering nederst til venstre */}
-      <div className="absolute bottom-10 left-10 z-20 max-w-4xl text-white">
-        <h2 className="text-4xl md:text-5xl font-semibold tracking-tight drop-shadow-md mb-2">
+      {/* Tittel og kreditering nederst til venstre */}
+      <div
+        style={{
+          position: 'absolute',
+          bottom: '40px',
+          left: '40px',
+          maxWidth: '70%',
+          color: '#ffffff',
+        }}
+      >
+        <h2
+          style={{
+            fontSize: '44px',
+            fontWeight: 600,
+            margin: '0 0 8px 0',
+          }}
+        >
           {current.tittel}
         </h2>
 
         {harEkstraTekst && (
-          <p className="text-xl md:text-2xl text-slate-200 font-light mb-3 drop-shadow">
+          <p
+            style={{
+              fontSize: '24px',
+              color: '#e2e8f0',
+              margin: '0 0 10px 0',
+            }}
+          >
             {current.bildetekst}
           </p>
         )}
 
-        <div className="flex items-center gap-3 text-lg md:text-xl text-slate-300/90 font-normal">
+        <div
+          style={{
+            fontSize: '20px',
+            color: '#cbd5e1',
+          }}
+        >
           <span>Foto: {current.navn}</span>
-          {current.sted && (
-            <>
-              <span className="opacity-40">•</span>
-              <span>{current.sted}</span>
-            </>
-          )}
+          {current.sted && <span> • {current.sted}</span>}
         </div>
       </div>
 
-      {/* Diskret teller + merke nede til høyre */}
-      <div className="absolute bottom-10 right-10 z-20 flex items-center gap-4 text-sm md:text-base text-slate-300/80 bg-slate-950/50 backdrop-blur-md border border-white/10 px-4 py-2 rounded-full">
-        <span>🎄 Eiksenteret Sortland</span>
+      {/* Diskret teller nede til høyre */}
+      <div
+        style={{
+          position: 'absolute',
+          bottom: '40px',
+          right: '40px',
+          backgroundColor: 'rgba(2, 6, 23, 0.78)',
+          border: '1px solid rgba(255, 255, 255, 0.15)',
+          borderRadius: '9999px',
+          padding: '10px 18px',
+          color: '#e2e8f0',
+          fontSize: '18px',
+        }}
+      >
+        <span>Eiksenteret Sortland</span>
         {slides.length > 1 && (
-          <>
-            <span className="opacity-30">|</span>
-            <span className="tabular-nums">
-              {(index % slides.length) + 1} / {slides.length}
-            </span>
-          </>
+          <span>
+            {' '}
+            | {(index % slides.length) + 1} / {slides.length}
+          </span>
         )}
       </div>
     </main>
