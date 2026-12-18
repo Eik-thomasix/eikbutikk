@@ -16,22 +16,22 @@ export default function Karusell({ slides }: { slides: Slide[] }) {
 
   // Last hele siden på nytt hvert 20. minutt for å hente nye godkjente bilder
   useEffect(() => {
-    const reloadTimer = setTimeout(() => {
+    const reloadTimer = window.setTimeout(() => {
       window.location.reload();
     }, 1200000);
-    return () => clearTimeout(reloadTimer);
+    return () => window.clearTimeout(reloadTimer);
   }, []);
 
   // Bytt bilde hvert 19. sekund
   useEffect(() => {
-    if (slides.length <= 1) return;
-    const slideInterval = setInterval(() => {
+    if (!slides || slides.length <= 1) return;
+    const slideInterval = window.setInterval(() => {
       setIndex((prev) => (prev + 1) % slides.length);
     }, 19000);
-    return () => clearInterval(slideInterval);
-  }, [slides.length]);
+    return () => window.clearInterval(slideInterval);
+  }, [slides]);
 
-  if (slides.length === 0) {
+  if (!slides || slides.length === 0) {
     return (
       <div
         style={{
@@ -86,17 +86,20 @@ export default function Karusell({ slides }: { slides: Slide[] }) {
           boxSizing: 'border-box',
         }}
       >
-        <img
-          key={current.id}
-          src={current.imageUrl}
-          alt={current.tittel}
-          style={{
-            maxHeight: '100%',
-            maxWidth: '100%',
-            objectFit: 'contain',
-            borderRadius: '12px',
-          }}
-        />
+        {slides.map((slide, i) => (
+          <img
+            key={slide.id}
+            src={slide.imageUrl}
+            alt={slide.tittel}
+            style={{
+              display: i === index % slides.length ? 'block' : 'none',
+              maxHeight: '100%',
+              maxWidth: '100%',
+              objectFit: 'contain',
+              borderRadius: '12px',
+            }}
+          />
+        ))}
       </div>
 
       <div
